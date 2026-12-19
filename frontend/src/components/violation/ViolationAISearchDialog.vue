@@ -552,6 +552,7 @@ watch(() => props.isOpen, async (isOpen) => {
     await nextTick() // props.violation이 완전히 반영될 때까지 대기
     softwareName.value = extractSoftwareName(props.violation)
     descriptionFiles.value = []
+    sourceUrl.value = ''  // 이전에 입력한 링크가 남지 않도록 초기화
     loadDescriptionFiles()
     if (!metadata.value && !checkingDuplicates.value) {
       checkDuplicates()
@@ -642,6 +643,7 @@ const onSourceFileSelected = (event) => {
 watch(() => props.violation, (newViolation) => {
   softwareName.value = extractSoftwareName(newViolation)
   descriptionFiles.value = []
+  sourceUrl.value = ''  // 항목이 바뀌면 이전 링크 제거
   if (props.isOpen) {
     loadDescriptionFiles()
   }
@@ -674,7 +676,7 @@ const filteredMetadata = computed(() => {
 
 const checkDuplicates = async () => {
   if (!props.violation?.id) {
-    startAISearch()
+    // id 가 없으면 중복 검사를 건너뛰고, 사용자가 버튼으로 시작하도록 둔다.
     return
   }
 
@@ -690,12 +692,12 @@ const checkDuplicates = async () => {
     if (found.length > 0) {
       duplicates.value = found
       showDuplicateWarning.value = true
-    } else {
-      startAISearch()
     }
+    // 중복이 없으면 자동으로 AI 검색을 시작하지 않는다.
+    // 초기 화면(Initial state)의 'AI 검색 시작' 버튼을 사용자가 눌러야 매칭된다.
   } catch (error) {
     console.error('중복 검사 오류:', error)
-    startAISearch()
+    // 검사 실패 시에도 자동 매칭하지 않고 초기 화면을 그대로 둔다.
   } finally {
     checkingDuplicates.value = false
   }
