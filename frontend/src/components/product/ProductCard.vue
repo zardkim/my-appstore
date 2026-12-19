@@ -150,17 +150,17 @@ import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { favoritesApi } from '../../api/favorites'
 import { productsApi } from '../../api/products'
-import { configApi } from '../../api/config'
+import { useCategories } from '../../composables/useCategories'
 import { getIconUrl } from '../../utils/env'
 import { useDialog } from '../../composables/useDialog'
 import { useAuthStore } from '../../store/auth'
 
-// 카테고리 라벨 모듈 레벨 캐시 (모든 카드 인스턴스가 공유)
-let _categoryLabelCache = null
-
 const { t } = useI18n({ useScope: 'global' })
 const { alert, confirm } = useDialog()
 const authStore = useAuthStore()
+// 카테고리 라벨은 공용 composable 이 설정(config.json)에서 받아온다.
+// 예전에는 이 파일이 자체 모듈 캐시를 갖고 있었다.
+const { getCategoryLabel, loadCategories } = useCategories(t)
 
 const props = defineProps({
   product: {
@@ -174,7 +174,6 @@ const emit = defineEmits(['ai-search', 'manual-edit', 'product-deleted'])
 const imageError = ref(false)
 const isFavorite = ref(false)
 const showMenu = ref(false)
-const categoryLabelMap = ref(_categoryLabelCache || {})
 
 const isAdmin = computed(() => authStore.user?.role === 'admin')
 
@@ -221,9 +220,7 @@ const getCategoryIcon = (category) => {
   return categoryIcons[category] || '📦'
 }
 
-const getCategoryLabel = (category) => {
-  return categoryLabelMap.value[category] || category
-}
+
 
 const handleImageError = () => {
   imageError.value = true
@@ -296,20 +293,8 @@ const handleDeleteProduct = async () => {
 onMounted(async () => {
   checkFavorite()
 
-  // 카테고리 라벨 캐시가 없으면 한 번만 로드
-  if (!_categoryLabelCache) {
-    try {
-      const res = await configApi.getSection('categories')
-      const cats = res.data?.categories || res.data || []
-      _categoryLabelCache = {}
-      for (const cat of cats) {
-        if (cat.name && cat.label) _categoryLabelCache[cat.name] = cat.label
-      }
-      categoryLabelMap.value = _categoryLabelCache
-    } catch {
-      _categoryLabelCache = {}
-    }
-  }
+  // 카테고리 라벨은 공용 composable 이 캐시한다 (여러 카드가 동시에 떠도 1회만 요청)
+  loadCategories()
 
   const handleClickOutside = (event) => {
     if (showMenu.value && !event.target.closest('.relative')) {

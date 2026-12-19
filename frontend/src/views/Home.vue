@@ -74,7 +74,7 @@
             @click="goToCategory(category)"
           >
             <span class="text-xl sm:text-2xl lg:text-xl mb-1 transform group-hover:scale-110 transition-transform">{{ getCategoryIcon(category) }}</span>
-            <p class="text-[10px] sm:text-xs lg:text-[10px] font-medium text-gray-600 dark:text-gray-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors text-center leading-tight">{{ t(`categories.${category}`) }}</p>
+            <p class="text-[10px] sm:text-xs lg:text-[10px] font-medium text-gray-600 dark:text-gray-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors text-center leading-tight">{{ getCategoryLabel(category) }}</p>
             <p class="text-base sm:text-lg lg:text-base font-bold text-gray-900 dark:text-white mt-0.5">{{ count }}</p>
           </button>
         </div>
@@ -176,12 +176,16 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '../store/auth'
 import { productsApi } from '../api/products'
 import ProductCard from '../components/product/ProductCard.vue'
+import { useCategories } from '../composables/useCategories'
 import ProductAISearchDialog from '../components/product/ProductAISearchDialog.vue'
 import ProductManualEditDialog from '../components/product/ProductManualEditDialog.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
 const { t, locale } = useI18n({ useScope: 'global' })
+// 카테고리 이름은 설정 > 카테고리 관리(config.json)가 단일 출처다.
+// 예전에는 t('categories.<name>') 로 만들어 설정 화면과 어긋났다.
+const { getCategoryLabel, getCategoryIcon: getConfigCategoryIcon, loadCategories } = useCategories(t)
 
 const loading = ref(true)
 const loadError = ref(false)
@@ -240,6 +244,9 @@ const categoryIcons = {
 }
 
 const getCategoryIcon = (category) => {
+  // 설정(config.json)의 아이콘을 우선 쓰고, 없으면 기존 하드코딩 맵으로 폴백
+  const fromConfig = getConfigCategoryIcon(category)
+  if (fromConfig && fromConfig !== '📦') return fromConfig
   return categoryIcons[category] || '📦'
 }
 
@@ -318,6 +325,8 @@ const handleManualEditSaved = async () => {
 
 onMounted(async () => {
   loading.value = true
+  // 카테고리 이름·아이콘을 설정에서 받아온다 (병렬로)
+  loadCategories()
   await Promise.all([
     fetchStats(),
     fetchRecentProducts()

@@ -29,8 +29,8 @@
                 : 'text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'
             ]"
           >
-            <span class="text-lg mr-3">{{ category.icon }}</span>
-            <span class="flex-1">{{ t(`categories.${category.name}`) }}</span>
+            <span class="text-lg mr-3">{{ getCategoryIcon(category.name) }}</span>
+            <span class="flex-1">{{ getCategoryLabel(category.name) }}</span>
             <span class="text-xs opacity-75">{{ getCategoryCount(category.name) }}</span>
           </button>
         </nav>
@@ -259,8 +259,8 @@
                   : 'text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 active:bg-gray-100 dark:active:bg-gray-600'
               ]"
             >
-              <span class="text-lg mr-3">{{ category.icon }}</span>
-              <span class="flex-1">{{ t(`categories.${category.name}`) }}</span>
+              <span class="text-lg mr-3">{{ getCategoryIcon(category.name) }}</span>
+              <span class="flex-1">{{ getCategoryLabel(category.name) }}</span>
               <span class="text-xs opacity-75">{{ getCategoryCount(category.name) }}</span>
             </button>
 
@@ -306,6 +306,7 @@ import ProductManualEditDialog from '../components/product/ProductManualEditDial
 import ProductImageSearchDialog from '../components/product/ProductImageSearchDialog.vue'
 import { useAuthStore } from '../store/auth'
 import { useDialog } from '../composables/useDialog'
+import { useCategories } from '../composables/useCategories'
 
 const { t } = useI18n({ useScope: 'global' })
 const { alert, confirm } = useDialog()
@@ -314,28 +315,12 @@ const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 
-const categories = [
-  { name: 'Graphics', icon: '🎨' },
-  { name: 'Office', icon: '📊' },
-  { name: 'Development', icon: '💻' },
-  { name: 'Utility', icon: '🛠️' },
-  { name: 'Media', icon: '🎬' },
-  { name: 'OS', icon: '💿' },
-  { name: 'Security', icon: '🔒' },
-  { name: 'Network', icon: '🌐' },
-  { name: 'Mac', icon: '🍎' },
-  { name: 'Mobile', icon: '📱' },
-  { name: 'Patch', icon: '🔧' },
-  { name: 'Driver', icon: '⚙️' },
-  { name: 'Source', icon: '📦' },
-  { name: 'Backup', icon: '💾' },
-  { name: 'Business', icon: '💼' },
-  { name: 'Engineering', icon: '📐' },
-  { name: 'Theme', icon: '🎭' },
-  { name: 'Hardware', icon: '🔌' },
-  { name: 'Font', icon: '🔤' },
-  { name: 'Uncategorized', icon: '📂' }
-]
+// 카테고리 목록은 설정 > 카테고리 관리(config.json)가 단일 출처다.
+// 예전에는 여기에 20개를 하드코딩하고 라벨은 t('categories.<name>') 로 만들었다.
+// 그래서 설정에서 이름을 바꾸거나 카테고리를 추가해도 스토어에 반영되지 않았고,
+// 기본 설정 기준으로도 5개(Mac/Backup/Business/Engineering/Theme)의 이름이 다르고
+// Portable 은 목록에 아예 없었다.
+const { categories, getCategoryLabel, getCategoryIcon, loadCategories } = useCategories(t)
 
 const searchQuery = ref('')
 const selectedCategory = ref(null)
@@ -586,6 +571,8 @@ onMounted(async () => {
   if (route.query.search) {
     searchQuery.value = route.query.search
   }
+  // 카테고리 목록(이름·라벨·아이콘)을 설정에서 받아온다
+  loadCategories()
   await loadProducts()
   loadCategoryStats()
   await nextTick()

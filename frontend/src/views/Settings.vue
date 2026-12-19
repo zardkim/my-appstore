@@ -2350,6 +2350,7 @@ import { activityLogApi } from '../api/activityLog'
 import { notificationsApi } from '../api/notifications'
 import { ENV } from '../utils/env'
 import { useDialog } from '../composables/useDialog'
+import { invalidateCategoryCache } from '../composables/useCategories'
 
 const { t, te, locale } = useI18n({ useScope: 'global' })
 
@@ -3565,6 +3566,8 @@ const saveGeneralSettings = async () => {
 const saveCategories = async () => {
   try {
     await configApi.updateSection('categories', categories.value)
+    // 스토어 화면들이 쓰는 카테고리 캐시를 버려 다음 진입 시 새 이름이 보이게 한다
+    invalidateCategoryCache()
     await alert.success(t('settings.categoriesManagement.categorySaved'))
   } catch (error) {
     console.error('Category settings save failed:', error)
