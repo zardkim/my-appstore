@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.82] - 2026-12-19
+
+### Fixed
+- **스토어와 설정의 카테고리명이 다르던 문제** — 카테고리는 설정 > 카테고리 관리에서 편집하고 `config.json`에 저장되는데, 화면마다 라벨을 만드는 방법이 제각각이었습니다
+
+  | 화면 | 이전 |
+  |---|---|
+  | 제품 상세 / 제품 카드 / 설정 | config `label` (정상) |
+  | **스토어(Discover)** | **목록을 파일에 하드코딩** + `t('categories.<name>')` |
+  | **홈(카테고리 통계)** | `t('categories.<name>')` |
+
+  Discover는 20개 카테고리를 직접 적어두고 라벨은 i18n 번역으로 만들었습니다. 그래서 설정에서 이름을 바꾸거나 카테고리를 추가해도 스토어에 반영되지 않았습니다
+
+  기본 설정 기준 실제 불일치 — `Mac`(맥/Mac), `Backup`(백업&복구/백업), `Business`(업무용/비즈니스), `Engineering`(공학용/공학), `Theme`(테마&스킨/테마). 그리고 **`Portable`은 스토어 목록에 아예 없었습니다**
+
+  - `composables/useCategories.js` 신설 — config `label` 우선, 없으면 i18n, 없으면 name. 아이콘도 config의 것을 사용(설정에서 바꾼 이모지가 스토어에 반영됩니다). 모듈 캐시 + 동시 요청 합치기로 카드가 수십 개 떠도 요청은 1회
+  - Discover: 하드코딩 배열 제거, 목록·라벨·아이콘 전부 config 기반
+  - Home: 카테고리 통계 타일 라벨을 config 기반으로
+  - ProductCard: 자체 모듈 캐시를 composable로 대체 (중복 제거)
+  - Settings: 카테고리 저장 시 캐시를 비워 **저장 직후 스토어에 새 이름이 보입니다**
+
 ## [1.4.81] - 2026-10-06
 
 ### Fixed
