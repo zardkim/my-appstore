@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.85] - 2026-12-19
+
+### Fixed
+- **AI 매칭이 자동으로 시작되던 문제** — 검색된 목록에서 AI 매칭을 열면 중복 검사 후 자동으로 AI 검색이 시작됐습니다. 이제 자동으로 시작하지 않고, 화면의 **'AI 검색 시작' 버튼을 눌러야** 매칭됩니다. (중복 제품 확인 자체는 AI 비용이 없어 그대로 유지되며, 중복이 있으면 기존처럼 경고를 먼저 보여줍니다)
+- **'검색 결과가 정확하지 않나요?'의 링크가 남아 있던 문제** — 다이얼로그를 다시 열거나 다른 항목으로 이동해도 이전에 입력한 링크가 그대로 남아 있었습니다. 다이얼로그를 열 때와 항목이 바뀔 때 입력을 비웁니다.
+
 ## [1.4.84] - 2026-12-19
 
 ### Added
