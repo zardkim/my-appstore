@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.83] - 2026-12-19
+
+### Security
+의존성 버전을 실측한 뒤 OSV·npm audit 로 조회하고, 이 앱의 실제 런타임 노출 여부로 선별해 수정했습니다.
+
+- **공개 기본 `SECRET_KEY` → 관리자 JWT 위조 (치명)**: `docker-compose*.yml` 이 공개 저장소에 적힌 기본값을 fallback 으로 둬, 운영이 이 값을 쓰면 누구나 관리자 토큰을 위조할 수 있었습니다(JWT 는 localStorage 저장). `config.py` 가 비었거나/공개 기본값/32자 미만이면 강력한 키를 자동 생성해 `DATA_DIR/.secret_key`(권한 600, 볼륨 영속)에 저장·재사용합니다. **배포 후 백엔드 로그에 관련 경고가 뜨면 운영이 그동안 노출돼 있었다는 뜻이니, 미상 관리자 계정·활동 로그를 점검하고 Container Manager 에서 고유 키를 지정하세요.**
+- **저장형 XSS (치명)**: 게시글 본문(로그인 사용자 누구나 작성)과 제품 설치 안내가 TinyMCE HTML 을 `v-html` 로 정화 없이 렌더했습니다. DOMPurify 로 렌더 시점에 정화해 이미 저장된 행까지 안전해집니다. 동영상 임베드는 보존하되 iframe 은 YouTube/Vimeo 로만 제한합니다.
+- **python-jose → PyJWT 2.15.1**: python-jose 의 알고리즘 혼동·빈 키 위조 CVE 는 패치판이 없어 PyJWT 로 교체했습니다(기존 토큰 그대로 유효). `algorithms=[HS256]` 명시로 `alg:none`·혼동 공격을 차단합니다.
+- **취약 라이브러리 업그레이드**: Pillow 10→13, pypdf 6→7, axios 1.13→1.22.
+
+> 보류: Starlette 0.27 의 DoS/SSRF 수정은 FastAPI 메이저 업그레이드가 필요해 별도 릴리스로 진행합니다. vite 등 빌드타임 전용 패키지는 운영 번들에 포함되지 않습니다.
+
 ## [1.4.82] - 2026-12-19
 
 ### Fixed
