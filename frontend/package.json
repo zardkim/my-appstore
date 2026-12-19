@@ -10,7 +10,8 @@
   },
   "dependencies": {
     "@tinymce/tinymce-vue": "^6.3.0",
-    "axios": "^1.6.2",
+    "axios": "^1.22.0",
+    "dompurify": "^3.5.1",
     "pinia": "^2.1.7",
     "vue": "^3.3.8",
     "vue-i18n": "^9.14.5",

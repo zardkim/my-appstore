@@ -990,7 +990,7 @@
               </div>
 
               <!-- HTML Content (보기 모드) -->
-              <div v-else class="prose prose-sm sm:prose-base lg:prose-lg dark:prose-invert max-w-none tinymce-content overflow-hidden" v-html="product.installation_guide"></div>
+              <div v-else class="prose prose-sm sm:prose-base lg:prose-lg dark:prose-invert max-w-none tinymce-content overflow-hidden" v-html="safeInstallationGuide"></div>
 
               <!-- ── 설치 안내 영상 섹션 ── -->
               <div class="border-t border-gray-200 dark:border-gray-700 mt-6 sm:mt-8 pt-6 sm:pt-8">
@@ -1495,6 +1495,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
+import { sanitizeHtml } from '../utils/sanitizeHtml'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { productsApi } from '../api/products'
@@ -1517,6 +1518,8 @@ const authStore = useAuthStore()
 const themeStore = useThemeStore()
 const { alert, confirm } = useDialog()
 const product = ref(null)
+// 저장형 XSS 방지: TinyMCE HTML 을 렌더 직전에 정화 (기존 저장 행까지 커버)
+const safeInstallationGuide = computed(() => sanitizeHtml(product.value?.installation_guide))
 const activeTab = ref('info')
 const loading = ref(true)
 const error = ref(null)

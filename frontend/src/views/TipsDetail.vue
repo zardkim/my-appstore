@@ -78,7 +78,7 @@
 
         <!-- Post Content -->
         <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-4 sm:p-6 lg:p-8 mb-6 overflow-hidden">
-          <div class="prose prose-sm sm:prose-base lg:prose-lg dark:prose-invert max-w-none text-gray-900 dark:text-gray-100 tinymce-content" v-html="post.content"></div>
+          <div class="prose prose-sm sm:prose-base lg:prose-lg dark:prose-invert max-w-none text-gray-900 dark:text-gray-100 tinymce-content" v-html="safeContent"></div>
         </div>
 
         <!-- Attachments Section -->
@@ -224,6 +224,7 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '../store/auth'
 import { scrapsApi } from '../api/scraps'
 import { postsApi } from '../api/posts'
+import { sanitizeHtml } from '../utils/sanitizeHtml'
 import { commentsApi } from '../api/comments'
 import { useDialog } from '../composables/useDialog'
 
@@ -253,6 +254,8 @@ const attachments = ref([])
 
 // Post data loaded from API
 const post = ref(null)
+// 저장형 XSS 방지: TinyMCE HTML 을 렌더 직전에 정화 (기존 저장 행까지 커버)
+const safeContent = computed(() => sanitizeHtml(post.value?.content))
 
 onMounted(async () => {
   try {
