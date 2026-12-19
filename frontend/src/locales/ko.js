@@ -1680,6 +1680,13 @@ export default {
 
   // Violation AI 검색 다이얼로그
   violationAISearchDialog: {
+    provideSourceTitle: '검색 결과가 정확하지 않나요?',
+    provideSourceHint: '공식 사이트 링크나 설명 문서(PDF·TXT·MD)를 주면 그 내용으로 소프트웨어를 다시 확인합니다.',
+    sourceUrlPlaceholder: 'https:// 공식 사이트 또는 설명 페이지 링크',
+    checkWithLink: '링크로 다시 확인',
+    uploadDocument: '문서 업로드',
+    uploadDocumentHint: 'PDF · TXT · MD (최대 5MB)',
+    invalidUrl: 'http:// 또는 https:// 로 시작하는 올바른 링크를 입력하세요.',
     title: 'AI 메타데이터 검색 및 제품 생성',
     searchTarget: '검색 대상',
     folder: '폴더',

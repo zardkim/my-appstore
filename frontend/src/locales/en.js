@@ -1726,6 +1726,13 @@ Use empty values for unknown fields. Respond in JSON format only.`,
 
   // Violation AI Search Dialog
   violationAISearchDialog: {
+    provideSourceTitle: 'Results not quite right?',
+    provideSourceHint: 'Provide an official site link or a description file (PDF/TXT/MD) and the software will be re-checked from it.',
+    sourceUrlPlaceholder: 'https:// official site or description page link',
+    checkWithLink: 'Re-check with link',
+    uploadDocument: 'Upload document',
+    uploadDocumentHint: 'PDF · TXT · MD (max 5MB)',
+    invalidUrl: 'Enter a valid link starting with http:// or https://.',
     title: 'AI Metadata Search & Product Creation',
     searchTarget: 'Search Target',
     folder: 'Folder',

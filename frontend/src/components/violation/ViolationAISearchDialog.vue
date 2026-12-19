@@ -113,6 +113,58 @@
             </div>
           </div>
 
+          <!-- 검색 결과가 정확하지 않을 때: 공식 사이트 링크 / 설명 문서(PDF·TXT·MD)로 재확인 -->
+          <div class="mb-4 sm:mb-6 p-3 sm:p-4 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-700 rounded-lg space-y-3">
+            <div>
+              <p class="text-sm font-medium text-emerald-800 dark:text-emerald-300">
+                {{ t('violationAISearchDialog.provideSourceTitle') }}
+              </p>
+              <p class="text-xs text-emerald-700 dark:text-emerald-400 mt-0.5">
+                {{ t('violationAISearchDialog.provideSourceHint') }}
+              </p>
+            </div>
+            <!-- 공식 사이트 링크 -->
+            <div class="flex items-center gap-2">
+              <input
+                v-model="sourceUrl"
+                type="url"
+                inputmode="url"
+                :disabled="loading || generatingFromSource || generatingFromDescriptionFile"
+                :placeholder="t('violationAISearchDialog.sourceUrlPlaceholder')"
+                class="flex-1 min-w-0 text-sm px-2.5 py-1.5 border border-emerald-300 dark:border-emerald-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-emerald-500 focus:border-transparent disabled:opacity-60 disabled:cursor-not-allowed"
+                @keydown.enter.prevent="generateFromUrl"
+              />
+              <button
+                @click="generateFromUrl"
+                :disabled="loading || generatingFromSource || generatingFromDescriptionFile || !sourceUrl.trim()"
+                class="flex-shrink-0 px-3 py-1.5 text-xs font-medium bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+              >
+                {{ generatingFromSource ? t('violationAISearchDialog.generating') : t('violationAISearchDialog.checkWithLink') }}
+              </button>
+            </div>
+            <!-- 설명 문서 업로드 (PDF/TXT/MD) -->
+            <div class="flex items-center gap-2 flex-wrap">
+              <input
+                ref="sourceFileInput"
+                type="file"
+                accept=".pdf,.txt,.md,text/plain,application/pdf"
+                class="hidden"
+                @change="onSourceFileSelected"
+              />
+              <button
+                @click="$refs.sourceFileInput.click()"
+                :disabled="loading || generatingFromSource || generatingFromDescriptionFile"
+                class="flex-shrink-0 px-3 py-1.5 text-xs font-medium bg-white dark:bg-gray-700 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-600 rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap flex items-center gap-1.5"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                </svg>
+                {{ t('violationAISearchDialog.uploadDocument') }}
+              </button>
+              <span class="text-xs text-emerald-700 dark:text-emerald-400">{{ t('violationAISearchDialog.uploadDocumentHint') }}</span>
+            </div>
+          </div>
+
           <!-- 중복 검사 중 -->
           <div v-if="checkingDuplicates" class="flex flex-col items-center justify-center py-8 sm:py-12">
             <div class="animate-spin rounded-full h-12 w-12 sm:h-16 sm:w-16 border-b-2 border-yellow-500 dark:border-yellow-400 mb-4"></div>
@@ -443,6 +495,9 @@ const metadata = ref(null)
 // 폴더 내 설명 파일 재활용 (readme.txt, *.nfo, *.md 등)
 const descriptionFiles = ref([])
 const generatingFromDescriptionFile = ref(false)
+// 사용자가 직접 제공하는 소스(공식 사이트 링크 / PDF·TXT·MD 업로드)로 재확인
+const sourceUrl = ref('')
+const generatingFromSource = ref(false)
 
 // 중복 검사
 const checkingDuplicates = ref(false)
@@ -524,18 +579,18 @@ let resultToken = 0
 // 감지된 설명 파일의 원문만 근거로 메타데이터 생성 (일반 AI 검색을 덮어씀)
 // showDuplicateWarning은 그대로 두어, 중복 경고가 떠 있으면 사용자가 그 경고를
 // 먼저 처리하도록 함 (여기서 지우면 "기존 제품에 버전 추가" 선택지를 잃음)
-const generateFromDescriptionFile = async (file) => {
-  if (!props.violation?.id || generatingFromDescriptionFile.value) return
+// 소스(설명파일 경로 / URL / 업로드 파일) 하나로 메타데이터를 재생성하는 공용 러너.
+// 세 진입점(설명파일 버튼, URL 입력, 파일 업로드)이 결과 처리 로직을 공유한다.
+const runSourceGeneration = async (source, busyRef) => {
+  if (!props.violation?.id || busyRef.value) return
 
   const myToken = ++resultToken
-  generatingFromDescriptionFile.value = true
+  busyRef.value = true
   errorMessage.value = ''
   isApiError.value = false
 
   try {
-    const response = await filenameViolationsApi.generateMetadataFromSource(props.violation.id, {
-      descriptionFilePath: file.path
-    })
+    const response = await filenameViolationsApi.generateMetadataFromSource(props.violation.id, source)
     if (myToken !== resultToken) return // 이후에 시작된 다른 요청이 이미 결과를 표시함
 
     if (response.data.success && response.data.metadata) {
@@ -547,13 +602,38 @@ const generateFromDescriptionFile = async (file) => {
     }
   } catch (error) {
     if (myToken !== resultToken) return
-    console.error('설명 파일 기반 생성 오류:', error)
+    console.error('소스 기반 생성 오류:', error)
     loading.value = false
     errorMessage.value = error.response?.data?.detail || t('violationAISearchDialog.generateFailed')
     isApiError.value = true
   } finally {
-    generatingFromDescriptionFile.value = false
+    busyRef.value = false
   }
+}
+
+// 폴더에서 자동 감지된 설명 파일로 생성
+const generateFromDescriptionFile = (file) => {
+  runSourceGeneration({ descriptionFilePath: file.path }, generatingFromDescriptionFile)
+}
+
+// 사용자가 붙여넣은 공식 사이트 링크로 생성
+const generateFromUrl = () => {
+  const url = sourceUrl.value.trim()
+  if (!url) return
+  if (!/^https?:\/\//i.test(url)) {
+    errorMessage.value = t('violationAISearchDialog.invalidUrl')
+    isApiError.value = true
+    return
+  }
+  runSourceGeneration({ url }, generatingFromSource)
+}
+
+// 사용자가 업로드한 설명 문서(PDF/TXT/MD)로 생성
+const onSourceFileSelected = (event) => {
+  const file = event.target.files && event.target.files[0]
+  if (!file) return
+  runSourceGeneration({ file }, generatingFromSource)
+  event.target.value = '' // 같은 파일 재선택도 change 가 발생하도록 초기화
 }
 
 // violation이 바뀌면 softwareName + 설명 파일 목록 재초기화
