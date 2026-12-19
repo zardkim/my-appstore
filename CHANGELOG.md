@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.84] - 2026-12-19
+
+### Added
+- **AI 검색 결과가 틀렸을 때 링크·문서로 재확인** — 검색된 목록(스캔 항목)의 AI 검색/등록 과정에서 찾아진 소프트웨어가 맞지 않으면, 공식 사이트 링크나 설명 문서(PDF·TXT·MD)를 제공해 그 내용으로 메타데이터를 다시 생성할 수 있습니다. 웹 검색만으로는 식별되지 않는 개인 개발 소프트웨어 등에 유용합니다.
+  - AI 검색 다이얼로그에 **링크 입력**과 **문서 업로드** 입력부를 추가했습니다(기존에는 폴더에서 자동 감지된 설명 파일 버튼만 있었습니다).
+  - 백엔드(`generate-metadata-from-source`)와 API 는 이미 URL·업로드 파일·폴더 설명 파일을 지원하고 있어, 이번에는 그 UI 만 연결했습니다(백엔드 변경 없음).
+  - 제품 상세(이미 등록된 제품)의 재검색은 이번 범위에서 제외했습니다.
+
 ## [1.4.83] - 2026-12-19
 
 ### Security
