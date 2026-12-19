@@ -1,6 +1,6 @@
 {
   "name": "myappstore",
-  "version": "1.4.81",
+  "version": "1.4.82",
   "description": "NAS-based personal software library management system",
   "private": true,
   "scripts": {
