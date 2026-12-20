@@ -139,6 +139,30 @@ def calculate_similarity(str1: str, str2: str) -> float:
     return SequenceMatcher(None, str1, str2).ratio()
 
 
+def derive_search_title(folder_path: str, provided_metadata: Optional[Dict] = None) -> str:
+    """유사 제품 검색에 쓸 타이틀을 결정한다.
+
+    match_violations_to_products 가 실제 병합 판정에 쓰는 것과 **동일한** 규칙이어야
+    한다. 그렇지 않으면 사전 검사(프론트/엔드포인트)와 실제 병합이 어긋나, 사전
+    검사는 "중복 없음"이라고 했는데 매칭 단계에서 조용히 병합되는 일이 생긴다.
+
+    규칙: provided_metadata.title 이 있으면 그것을, 없으면 폴더명 파싱 결과
+    (software_name + 연도)를 쓴다.
+    """
+    if provided_metadata and provided_metadata.get('title'):
+        return provided_metadata['title']
+
+    parser = FilenameParser()
+    folder_name = os.path.basename(folder_path)
+    parsed_info = parser.parse(folder_name)
+    software_name = parsed_info.get('software_name', folder_name)
+    if parsed_info.get('year'):
+        year = parsed_info['year']
+        if year not in software_name:
+            software_name = f"{software_name} {year}"
+    return software_name
+
+
 def find_similar_product(
     db: Session,
     title: str,
@@ -215,7 +239,9 @@ async def match_violations_to_products(
     ai_model: str,
     api_key: str,
     skip_clarity_check: bool = False,
-    provided_metadata: Optional[Dict] = None
+    provided_metadata: Optional[Dict] = None,
+    force_new_product: bool = False,
+    target_product_id: Optional[int] = None,
 ) -> dict:
     """
     Violation들을 Product/Version으로 매칭하는 통합 함수
@@ -228,6 +254,11 @@ async def match_violations_to_products(
         api_key: API 키
         skip_clarity_check: True면 파일명 명확성 검사 건너뜀 (수동 매칭용)
         provided_metadata: 사전 생성된 메타데이터 (수동 매칭용, None이면 자동 생성)
+        force_new_product: True면 유사도 기반 병합을 건너뛰고 항상 새 제품을 생성한다.
+            (사용자가 "비슷해도 새 앱으로 등록"을 명시적으로 선택한 경우)
+        target_product_id: 지정되면 유사도 추측 없이 그 id의 기존 제품에 버전만 추가한다.
+            (v7/v8/v9 처럼 제목이 거의 같은 제품이 여러 개여도 정확히 그 제품에만 붙는다.
+             기존 제품의 메타데이터는 덮어쓰지 않는다)
 
     Returns:
         {
@@ -328,18 +359,36 @@ async def match_violations_to_products(
                 if provided_metadata and provided_metadata.get('title'):
                     search_title = provided_metadata['title']
 
-                similar_product = find_similar_product(
-                    db,
-                    search_title,
-                    provided_metadata.get('vendor') if provided_metadata else None
-                )
+                if target_product_id is not None:
+                    # 사용자가 특정 기존 제품을 id로 명시 → 유사도 추측 없이 그 제품에 붙인다
+                    similar_product = db.query(Product).filter(
+                        Product.id == target_product_id
+                    ).first()
+                    if not similar_product:
+                        results["failed"] += len(violations_list)
+                        results["errors"].append(
+                            f"선택한 제품을 찾을 수 없습니다 (id={target_product_id})"
+                        )
+                        continue
+                elif force_new_product:
+                    # "비슷해도 새 앱으로 등록" → 유사도 병합을 건너뛴다
+                    similar_product = None
+                else:
+                    similar_product = find_similar_product(
+                        db,
+                        search_title,
+                        provided_metadata.get('vendor') if provided_metadata else None
+                    )
 
                 if similar_product:
-                    # 유사 제품 발견 → AI 호출 없이 Version만 추가
+                    # 유사/지정 제품 발견 → AI 호출 없이 Version만 추가
                     product = similar_product
                     is_duplicate = True
-                    duplicate_reason = f"'{similar_product.title}' 제품과 유사하여 중복으로 판단되었습니다."
-                    logger.info(f"유사 제품 발견: {search_title} → {similar_product.title}")
+                    if target_product_id is not None:
+                        duplicate_reason = f"사용자가 선택한 기존 제품 '{similar_product.title}'에 버전을 추가했습니다."
+                    else:
+                        duplicate_reason = f"'{similar_product.title}' 제품과 유사하여 중복으로 판단되었습니다."
+                    logger.info(f"기존 제품에 버전 추가: {search_title} → {similar_product.title}")
                 else:
                     # ===== 3단계: 파일명 명확성 검사 (자동 매칭에만, AI 호출) =====
                     if not skip_clarity_check:

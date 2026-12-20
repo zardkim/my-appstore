@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from typing import List, Dict, Optional
 from pydantic import BaseModel
 from datetime import datetime
+import asyncio
 import os
 from pathlib import Path
 
@@ -29,7 +30,7 @@ from app.core.parser import FilenameParser
 from app.core.classifier import classify_file
 from app.api.config import load_config
 from app.core.redis_cache import invalidate_cache
-from app.core.auto_matcher import match_violations_to_products, find_similar_product
+from app.core.auto_matcher import match_violations_to_products, find_similar_product, derive_search_title
 from app.core.activity_logger import log_activity
 from app.core.source_extractor import fetch_url_text, extract_text_from_file, SourceFetchError
 from app.api.filesystem import _ensure_within_scan_base
@@ -89,6 +90,13 @@ class BatchDeleteRequest(BaseModel):
 
 class CreateProductWithMetadataRequest(BaseModel):
     metadata: Dict
+    # True면 유사 제품이 있을 때 조용히 병합하지 않고 needs_confirmation 을 돌려준다
+    # (사용자에게 "기존 앱에 추가 / 새 앱으로 등록"을 물어보기 위함)
+    confirm_similar: bool = False
+    # True면 유사도 병합을 건너뛰고 새 제품을 생성한다 ("비슷해도 새 앱으로 등록")
+    force_new_product: bool = False
+    # 지정되면 유사도 추측 없이 그 id의 기존 제품에 버전만 추가한다 ("기존 앱에 추가")
+    target_product_id: Optional[int] = None
 
 
 # ─────────────────────────────────────────────────────────────────
@@ -734,6 +742,32 @@ async def create_product_from_scan_item_with_metadata(
     ai_provider = metadata_config.get('aiProvider', 'gemini')
     ai_model = metadata_config.get('aiModel', 'gemini-2.5-flash')
 
+    # 유사 제품이 있으면 조용히 병합하지 말고 사용자에게 선택을 돌려준다.
+    # 백엔드가 실제 병합에 쓰는 것과 동일한 title/vendor 로 검사해야(= derive_search_title)
+    # 프론트의 사전 검사나 사용자 기대와 어긋나지 않는다. 그래서 이 판정은 백엔드에 둔다.
+    # - confirm_similar=True 이고, 강제 신규(force_new_product)도 지정 제품(target_product_id)도
+    #   아니고, folder_path 정확 일치 제품도 없을 때만 묻는다.
+    if request.confirm_similar and not request.force_new_product and request.target_product_id is None:
+        exact_folder = db.query(Product).filter(
+            Product.folder_path == item.folder_path
+        ).first()
+        if not exact_folder:
+            search_title = derive_search_title(item.folder_path, metadata)
+            similar = find_similar_product(db, search_title, metadata.get('vendor'))
+            if similar:
+                return {
+                    "success": False,
+                    "needs_confirmation": True,
+                    "similar_product": {
+                        "id": similar.id,
+                        "title": similar.title,
+                        "vendor": similar.vendor or "",
+                        "category": similar.category or "",
+                        "icon_url": similar.icon_url or "",
+                        "folder_path": similar.folder_path,
+                    },
+                }
+
     try:
         same_folder = db.query(FilenameViolation).filter(
             FilenameViolation.folder_path == item.folder_path,
@@ -749,6 +783,8 @@ async def create_product_from_scan_item_with_metadata(
             api_key="",
             skip_clarity_check=True,
             provided_metadata=metadata,
+            force_new_product=request.force_new_product,
+            target_product_id=request.target_product_id,
         )
 
         if results["matched"] > 0 and results["products"]:
@@ -869,7 +905,11 @@ async def generate_metadata_from_source(
             filename_hint = item.file_name
         elif file:
             content = await file.read()
-            source_text = extract_text_from_file(file.filename or "", content)
+            # pypdf 파싱은 동기 CPU 작업 - 큰 PDF 를 async 엔드포인트에서 직접 돌리면
+            # 이벤트 루프(워커)를 막으므로 스레드풀로 넘긴다.
+            source_text = await asyncio.to_thread(
+                extract_text_from_file, file.filename or "", content
+            )
             filename_hint = file.filename or item.file_name
         else:
             # description_file_path: 스캔 폴더에서 감지된 기존 파일을 직접 읽음
@@ -878,7 +918,9 @@ async def generate_metadata_from_source(
             if not candidate.is_file():
                 raise HTTPException(status_code=404, detail="파일을 찾을 수 없습니다.")
             content = candidate.read_bytes()
-            source_text = extract_text_from_file(candidate.name, content)
+            source_text = await asyncio.to_thread(
+                extract_text_from_file, candidate.name, content
+            )
             filename_hint = candidate.name
     except SourceFetchError as e:
         raise HTTPException(status_code=400, detail=str(e))

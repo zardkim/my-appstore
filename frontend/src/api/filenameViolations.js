@@ -92,10 +92,19 @@ export const filenameViolationsApi = {
 
   /**
    * 스캔된 파일로부터 AI 메타데이터와 함께 Product 생성
+   * @param {number} violationId - Scan item ID
+   * @param {object} metadata - 제품 메타데이터
+   * @param {object} options
+   *   - confirmSimilar: true면 유사 제품이 있을 때 병합하지 않고 needs_confirmation 응답
+   *   - forceNewProduct: true면 유사도 병합을 건너뛰고 새 제품 생성
+   *   - targetProductId: 지정 시 유사도 추측 없이 그 제품에 버전만 추가
    */
-  createProductWithMetadata(violationId, metadata) {
+  createProductWithMetadata(violationId, metadata, options = {}) {
     return client.post(`/filename-violations/${violationId}/create-product-with-metadata`, {
-      metadata: metadata
+      metadata: metadata,
+      confirm_similar: options.confirmSimilar || false,
+      force_new_product: options.forceNewProduct || false,
+      target_product_id: options.targetProductId ?? null
     })
   },
 

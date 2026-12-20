@@ -15,7 +15,8 @@ from bs4 import BeautifulSoup
 
 logger = logging.getLogger(__name__)
 
-MAX_RESPONSE_BYTES = 5 * 1024 * 1024  # 5MB
+MAX_RESPONSE_BYTES = 5 * 1024 * 1024  # 5MB (URL 응답 본문 상한)
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50MB (사용자가 직접 업로드하는 설명 문서 상한)
 MAX_SOURCE_TEXT_CHARS = 8000
 REQUEST_TIMEOUT = 15.0
 
@@ -137,8 +138,8 @@ def extract_text_from_file(filename: str, content: bytes) -> str:
     Returns:
         추출된 텍스트 (MAX_SOURCE_TEXT_CHARS로 트렁케이트)
     """
-    if len(content) > MAX_RESPONSE_BYTES:
-        raise SourceFetchError("파일 크기가 5MB를 초과합니다.")
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise SourceFetchError("파일 크기가 50MB를 초과합니다.")
 
     ext = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
 
@@ -159,8 +160,23 @@ def _extract_text_from_pdf(content: bytes) -> str:
     try:
         reader = PdfReader(BytesIO(content))
         pages_text = []
+        total = 0
+        # 어차피 MAX_SOURCE_TEXT_CHARS 까지만 쓰므로, 큰 PDF 전체를 파싱하지 않고
+        # 필요한 만큼만 읽고 멈춘다(50MB 문서에서 전 페이지 파싱은 워커를 오래 붙잡는다).
         for page in reader.pages:
-            pages_text.append(page.extract_text() or "")
-        return "\n".join(pages_text)
+            page_text = page.extract_text() or ""
+            pages_text.append(page_text)
+            total += len(page_text)
+            if total >= MAX_SOURCE_TEXT_CHARS:
+                break
+        text = "\n".join(pages_text)
     except Exception as e:
         raise SourceFetchError(f"PDF 텍스트 추출에 실패했습니다: {e}") from e
+
+    if not text.strip():
+        # 스캔본(이미지) PDF나 텍스트 레이어가 없는 PDF는 추출할 글자가 없다.
+        raise SourceFetchError(
+            "PDF에서 텍스트를 추출하지 못했습니다. 스캔 이미지로만 된 PDF이거나 "
+            "텍스트 레이어가 없을 수 있습니다. 텍스트가 선택되는 PDF 또는 TXT/MD 파일을 사용하세요."
+        )
+    return text
